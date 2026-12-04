@@ -731,15 +731,28 @@ if (policy !== undefined) {
       },
     });
     const textOf = (node) => `${node.textContent}${node.children.map(textOf).join('')}`;
+    const eventTarget = () => {
+      const listeners = new Map();
+      return {
+        addEventListener(type, listener) {
+          if (!listeners.has(type)) listeners.set(type, new Set());
+          listeners.get(type).add(listener);
+        },
+        removeEventListener(type, listener) { listeners.get(type)?.delete(listener); },
+        dispatch(type) { for (const listener of [...(listeners.get(type) || [])]) listener(); },
+        listenersFor(type) { return listeners.get(type)?.size || 0; },
+      };
+    };
 
     const boot = () => {
       const body = makeElement('body');
-      const document = { body, createElement: makeElement };
+      const document = { ...eventTarget(), body, createElement: makeElement, visibilityState: 'visible' };
       const store = new Map();
       const sent = [];
       function FakeNotification(title, options) { sent.push({ title, options }); }
       FakeNotification.permission = 'default';
       const window = {
+        ...eventTarget(),
         localStorage: {
           getItem: (key) => (store.has(key) ? store.get(key) : null),
           setItem: (key, value) => { store.set(key, String(value)); },
@@ -800,9 +813,14 @@ if (policy !== undefined) {
       check('the notice names the boundary', String(live.toasts()[0].children.some((node) => textOf(node).includes('12:00'))), 'true');
       check('the notice prints the remaining time, not just the boundary',
         String(textOf(live.toasts()[0]).includes('2 分钟')), 'true');
+      const firstToast = live.toasts()[0];
+      const firstKey = live.api.announcedKey;
+      clock.now += 1000;
+      live.window.dispatch('focus');
+      check('rechecking the same boundary does not replace its toast', String(live.toasts()[0] === firstToast), 'true');
       for (let beat = 0; beat < 4; beat += 1) { clock.now += 30000; live.tick(); }
-      check('four more ticks do not repeat it', String(live.toasts().length), '1');
-      check('and it is still the same notice', String(live.toasts()[0].children.some((node) => textOf(node).includes('12:00'))), 'true');
+      check('the stale notice is cleared even if the timeout was suspended', String(live.toasts().length), '0');
+      check('more ticks do not reannounce the boundary', String(live.api.announcedKey === firstKey), 'true');
 
       // The next edge is a different edge.
       clock.now = beijing(2026, 8, 19, 17, 59);
@@ -824,6 +842,38 @@ if (policy !== undefined) {
       live.api.startAlertClock(live.ctx, live.timer);
       for (let beat = 0; beat < 5; beat += 1) { clock.now += 30000; live.tick(); }
       check('a lead of zero keeps the clock silent', String(live.toasts().length), '0');
+
+      // Reproduce a browser that did not run any timer while in the background.
+      live = boot();
+      live.at(2027, 1, 4, 8, 55);
+      const stopWakeClock = live.api.startAlertClock(live.ctx, live.timer);
+      live.at(2027, 1, 4, 8, 59);
+      live.document.visibilityState = 'hidden';
+      live.document.dispatch('visibilitychange');
+      check('hiding the tab does not fire a resume warning', String(live.toasts().length), '0');
+      live.document.visibilityState = 'visible';
+      live.document.dispatch('visibilitychange');
+      check('restoring visibility rechecks without waiting for a tick', String(textOf(live.toasts()[0]).includes('09:00')), 'true');
+      live.window.dispatch('focus');
+      live.window.dispatch('pageshow');
+      check('coincident browser wake events announce the edge only once', String(live.timeouts.length), '1');
+      live.at(2027, 1, 4, 9, 0);
+      live.window.dispatch('focus');
+      check('window focus removes a notice for a switch already passed', String(live.toasts().length), '0');
+      check('closing a stale toast cancels its scheduled removal', String(live.timeouts.length), '0');
+      live.at(2027, 1, 4, 11, 59);
+      clock.now += 55_000;
+      live.window.dispatch('pageshow');
+      check('restoring from page cache rechecks the upcoming switch', String(textOf(live.toasts()[0]).includes('12:00')), 'true');
+      check('a toast shown seconds before a switch is scheduled to end right at it', String(live.timeouts[0].ms), '5000');
+      stopWakeClock();
+      check('disposing the clock drops the polling interval', String(live.intervals.length), '0');
+      check('disposing the clock drops all three wake listeners',
+        String(live.document.listenersFor('visibilitychange') + live.window.listenersFor('focus') + live.window.listenersFor('pageshow')), '0');
+      live.api.closeToast();
+      live.at(2027, 1, 4, 17, 59);
+      live.window.dispatch('focus');
+      check('disposed clocks cannot announce a different boundary', String(live.toasts().length), '0');
 
       // A missing body must leave the edge un-announced, not burn it: the client
       // half can run before the document has one.
