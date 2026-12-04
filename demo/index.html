@@ -217,14 +217,14 @@
     },
   }[en ? 'en' : 'zh'];
 
-  // 2026-08-19 is a Wednesday; 10:00 Beijing is peak, 15:30 is off-peak. The
+  // 2026-08-19 is a Wednesday; 10:00 Beijing is peak. The
   // off-peak shot is deliberately the widest case the card can print: a
   // 4-day gap during 国庆节, which is what used to wrap `下次切换` onto two
   // lines. If the shot shows one line, that is the fix holding.
   const SAMPLE = peak
     ? { label: COPY.peak, status: 'peak', dateText: '2026-08-19', weekday: 3,
         rate: COPY.rateStandard,
-        next: en ? 'tomorrow 09:00 (17 h 30 min)' : '明天 09:00（17 小时 30 分钟）',
+        next: en ? 'today 12:00 (2 h)' : '今天 12:00（2 小时）',
         reason: COPY.peakReason }
     : { label: COPY.off, status: 'off', dateText: '2026-10-03', weekday: 6,
         rate: COPY.rateOffPeak,
@@ -297,10 +297,17 @@
       class: 'peak-badge-card', 'data-dsh-peak-badge': 'card', role: 'dialog',
       'aria-label': COPY.title,
     },
-      row(COPY.state, `${SAMPLE.label} · ${SAMPLE.dateText} ${COPY.weekday[SAMPLE.weekday]}`, SAMPLE.status),
-      row(COPY.discount, SAMPLE.rate, SAMPLE.status),
-      row(COPY.next, SAMPLE.next, undefined),
-      row(COPY.schedule, '09:00–12:00 · 14:00–18:00', undefined),
+      el('header', { class: 'peak-badge-header' },
+        el('div', { class: 'peak-badge-caption', text: COPY.title }),
+        el('div', { class: 'peak-badge-summary' },
+          el('strong', { class: 'peak-badge-state', 'data-tone': SAMPLE.status },
+            el('span', { class: 'peak-badge-dot', 'aria-hidden': 'true' }),
+            el('span', { text: SAMPLE.label })),
+          el('span', { class: 'peak-badge-date', text: `${SAMPLE.dateText} · ${COPY.weekday[SAMPLE.weekday]}` }))),
+      el('div', { class: 'peak-badge-metrics' },
+        row(COPY.discount, SAMPLE.rate, SAMPLE.status),
+        row(COPY.next, SAMPLE.next, undefined),
+        row(COPY.schedule, '09:00–12:00 · 14:00–18:00', undefined)),
       alertControls(),
       el('div', { class: 'peak-badge-foot', text: SAMPLE.reason }));
   }

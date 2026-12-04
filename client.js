@@ -401,208 +401,151 @@ window.__ModuleLoader__.load({
     // Stable and package-scoped, so it is unique even though the slot is
     // per-session (one card per open conversation at most).
     const CARD_ID = `${PACKAGE_ID}-card`;
-    // `off` and `unknown` restate the base colour on purpose. The off-peak chip
-    // used to read --dsw-alias-state-idle-primary, which resolves to
-    // --dsw-static-neutral-300 (#d4d4d4 on the light theme) — a border-grade grey
-    // at 1.2:1 against the composer, visibly washed out. Declaring the token per
-    // status keeps that mistake from coming back silently, and the secondary label
-    // is the same neutral family one step darker (5.0:1) that follows the theme in
-    // both directions.
-    //
-    // The chip's status dot carries an explicit `corner-shape: round` for the same
-    // kind of reason. The theme installs a global
-    // `*, :before, :after { corner-shape: var(--dsw-corner-shape) }` rule whose
-    // variable is `superellipse(1.5)` (dsh-client-ui-theme/lib/client.js:1145), and
-    // at 6px a superellipse keeps visibly flat sides — the dot renders as a rounded
-    // SQUARE, not a circle. Rendering both variants at 10x under Edge confirmed it;
-    // engines without `corner-shape` ignore the declaration, so it costs nothing.
-    //
-    // The card is 304px wide rather than the 264px it started at, because the
-    // `下次切换` value has to stay on one line. Its longest form is
-    // `N 天后 09:00（M 天 N 小时）`: about 200px at 12px, plus the `下次切换` label
-    // (48px) and the 10px flex gap. At 264px that row wrapped, leaving a lone `）`
-    // on a second line, which reads as a broken layout rather than a long value.
-    // `verify-policy.mjs` guards the format; `demo/shoot.mjs` measures the row and
-    // refuses to write a screenshot when a row overflows, since a wrapped row is
-    // invisible in the PNG itself.
-    //
-    // Both surfaces are OPAQUE, and that is a requirement rather than a taste.
-    // The wallpaper plugin (dsh-wallpaper-engine) puts `data-we-glass-page` on
-    // <body> and folds every alias token that can paint a solid surface into its
-    // glass recipe (its own comment calls the batch "全表面玻璃", added to fix
-    // "个别面仍是突兀实色块"). Both tokens this component used to read are in it:
-    //   --dsw-specific-input-major  -> the composer a transparent chip sat in
-    //   --dsw-alias-bg-overlay      -> the card, which is why the panel went
-    //                                  see-through when it opened
-    // Each becomes `color-mix(in srgb, base floor%, tint alpha%)`, so the variable
-    // still EXISTS and a `var(token, #fallback)` never falls back. Reading the
-    // static palette instead is what makes the fill opaque regardless of which
-    // plugins rewrite the aliases.
-    //   chip -> --dsw-static-neutral-bluish-00 / -850, i.e. exactly the two values
-    //           `--dsw-specific-input-major` resolves to without the plugin, so the
-    //           solid chip matches the composer surface in both themes.
-    //   card -> --dsw-static-neutral-bluish-150 / -875, the opaque pair behind
-    //           `--dsw-alias-bg-overlay`. The card floats over the wallpaper rather
-    //           than sitting in the composer, so it takes the panel shade (the
-    //           wallpaper plugin's own solid panel colour is bluish-875 on dark).
-    //
-    // Each fill then takes a LITTLE of the wallpaper's own colour, so a solid
-    // surface still belongs to the picture instead of sitting on it like a sticker.
-    // The tint is --we-surface-tint-light/-dark, the wallpaper plugin's own
-    // wall-derived colour (it clamps it into a readable luminance band per theme
-    // before publishing it). The weight is the complement of the plugin's
-    // --we-wallpaper-opacity, so the tint appears with the wallpaper and vanishes
-    // with it. Two rules keep the blend honest:
-    //   - the mix stays 100% opaque. There is no `transparent` operand anywhere, so
-    //     the result cannot become a window, and the verifier refuses one that does.
-    //   - the tint weight follows the plugin's own wallpaper-opacity: at the default
-    //     fully-faded wallpaper (`--we-wallpaper-opacity: 0`) the weight is 0 and the
-    //     fill is exactly the static colour, so nothing changes until the user
-    //     actually shows a wallpaper. Because that is the value the plugin REMOVES
-    //     when no wallpaper is opaque (`s.removeProperty('--we-wallpaper-opacity')`),
-    //     the `0` fallback also covers "plugin not installed" — the math works out
-    //     to the plain static fill in every case.
-    // The weights are 25% (chip) and 30% (card), measured rather than guessed: at
-    // 12-14% the whole move was 4 units of RGB (a #b98f5e wall colour on bluish-150
-    // landed on #e9ecf1, i.e. invisible), because the plugin clamps its tint into a
-    // readable luminance band and a light wall colour is already close to a light
-    // base. The verifier proves the ceiling instead: the theme's own saturated amber
-    // (--dsw-alias-state-warn-primary) at 25% still leaves 5.0:1 for the 12px chip
-    // label, and at 50% it would not. The card takes more than the chip because it
-    // is the larger surface, and the chip is the one carrying coloured text.
-    // `color-mix()` percentage arguments are `<percentage> | <calc-sum>`, so a
-    // weight that follows the wallpaper's opacity is expressible — but only in some
-    // spellings. Measured in the engine this ships to (Edge/Chromium, via
-    // `.tmp-probe3.mjs`), `calc((100% - var(--we-wallpaper-opacity, 0)) * 25%)` is
-    // ACCEPTED BY CSS.supports() AND THEN SILENTLY DROPPED at computed-value time,
-    // which leaves the plain declaration above as the fill and therefore no tint at
-    // all — a failure that looks exactly like a working tint in a screenshot.
-    // `calc(25% * (1 - var(--we-wallpaper-opacity, 0)))` resolves correctly
-    // (verified in the same probe), so that is the form used here and the form the
-    // verifier requires. Without the plugin the whole `var()` resolves through its
-    // fallback and the declaration still parses; a `var()` that resolved to NOTHING
-    // would make the declaration invalid at computed-value time and drop the fill to
-    // `transparent`, which is the exact failure this component is written to avoid.
-    //
-    // Nothing in the literal below may contain a backtick. Inside it the contents are
-    // CSS, not source: prose written there is compiled as CSS, and a backtick ends
-    // the literal early, which is a SyntaxError reported at the prose. Version 0.1.4
-    // broke exactly that way, so the card's comment about the settings rows keeping
-    // the dialog role lives up here instead, and the verifier now refuses the file.
+    // Keep the chip and card opaque even if a wallpaper plugin rewrites the host's
+    // overlay aliases into glass. A bounded mix can pick up the wallpaper tint
+    // without turning the surface translucent or losing text contrast.
+    // The literal is also loaded by the static demo and verified in Node.
     const CSS = `
-.peak-badge-root { position: relative; display: inline-flex; }
+.peak-badge-root, .peak-badge-toast {
+  --peak-ink: #222824;
+  --peak-muted: #535d57;
+  --peak-line: #d8dcd4;
+  --peak-faint: #e6e7df;
+  --peak-control: #f5f4ed;
+  --peak-control-line: #878e84;
+  --peak-accent: #0b5b51;
+  --peak-warning: #805013;
+  --peak-focus: #126f65;
+}
+body[data-ds-dark-theme] .peak-badge-root,
+body[data-ds-dark-theme] .peak-badge-toast {
+  --peak-ink: #eff3ea;
+  --peak-muted: #c3cdc4;
+  --peak-line: #535c54;
+  --peak-faint: #3c453e;
+  --peak-control: #30372f;
+  --peak-control-line: #849187;
+  --peak-accent: #89d5c3;
+  --peak-warning: #f2c17d;
+  --peak-focus: #93dccd;
+}
+.peak-badge-root { position: relative; display: inline-flex; color-scheme: light; }
+body[data-ds-dark-theme] .peak-badge-root { color-scheme: dark; }
 .peak-badge-chip {
-  display: inline-flex; align-items: center; gap: 4px;
+  display: inline-flex; align-items: center; gap: 5px;
   height: 24px; padding: 0 8px; box-sizing: border-box;
-  font: inherit; font-size: 12px; line-height: 1;
-  color: var(--dsw-alias-label-secondary);
-  background: var(--dsw-static-neutral-bluish-00);
-  background: color-mix(in srgb, var(--dsw-static-neutral-bluish-00), var(--we-surface-tint-light, #ffffff) calc(25% * (1 - var(--we-wallpaper-opacity, 0))));
-  border: 1px solid var(--dsw-alias-border-l2);
+  font: inherit; font-size: 12px; font-weight: 600; line-height: 1;
+  color: var(--peak-muted);
+  background: #f9f7f1;
+  background: color-mix(in srgb, #f9f7f1, var(--we-surface-tint-light, #f9f7f1) calc(14% * (1 - var(--we-wallpaper-opacity, 0))));
+  border: 1px solid var(--peak-line);
   border-radius: 999px; cursor: pointer; white-space: nowrap;
 }
 body[data-ds-dark-theme] .peak-badge-chip {
-  background: var(--dsw-static-neutral-bluish-850);
-  background: color-mix(in srgb, var(--dsw-static-neutral-bluish-850), var(--we-surface-tint-dark, #2c2c2e) calc(25% * (1 - var(--we-wallpaper-opacity, 0))));
+  background: #252824;
+  background: color-mix(in srgb, #252824, var(--we-surface-tint-dark, #252824) calc(14% * (1 - var(--we-wallpaper-opacity, 0))));
 }
-/* Hover darkens every theme, wallpaper or not: it mixes MORE of the same tint,
-   which moves away from the light fill and toward the dark one. The old hover
-   read --dsw-alias-bg-layer-2, an alias the wallpaper plugin rewrites. */
-.peak-badge-chip:hover {
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-static-neutral-bluish-150);
-  background: color-mix(in srgb, var(--dsw-static-neutral-bluish-150), var(--we-surface-tint-light, #e9ecf2) calc(25% * (1 - var(--we-wallpaper-opacity, 0))));
-}
-body[data-ds-dark-theme] .peak-badge-chip:hover {
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-static-neutral-bluish-750);
-  background: color-mix(in srgb, var(--dsw-static-neutral-bluish-750), var(--we-surface-tint-dark, #43454a) calc(25% * (1 - var(--we-wallpaper-opacity, 0))));
-}
-.peak-badge-chip[data-status="peak"] { color: var(--dsw-alias-state-warn-primary); }
-.peak-badge-chip[data-status="off"] { color: var(--dsw-alias-label-secondary); }
-.peak-badge-chip[data-status="unknown"] { color: var(--dsw-alias-label-secondary); }
+.peak-badge-chip:hover, .peak-badge-chip[aria-expanded="true"] { border-color: currentColor; }
+.peak-badge-chip[data-status="peak"] { color: var(--peak-warning); }
+.peak-badge-chip[data-status="off"] { color: var(--peak-accent); }
 .peak-badge-dot { width: 6px; height: 6px; border-radius: 50%; corner-shape: round; background: currentColor; flex: none; }
 .peak-badge-card {
   position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 40;
-  width: 304px; box-sizing: border-box; padding: 10px 12px;
-  display: flex; flex-direction: column; gap: 6px;
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-static-neutral-bluish-150);
-  background: color-mix(in srgb, var(--dsw-static-neutral-bluish-150), var(--we-surface-tint-light, #e9ecf2) calc(30% * (1 - var(--we-wallpaper-opacity, 0))));
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 10px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, .16);
+  width: min(322px, calc(100vw - 48px)); box-sizing: border-box; padding: 13px;
+  max-height: min(340px, calc(100vh - 60px)); overflow: auto;
+  display: flex; flex-direction: column; gap: 10px;
+  color: var(--peak-ink);
+  background: #fffdf8;
+  background: color-mix(in srgb, #fffdf8, var(--we-surface-tint-light, #fffdf8) calc(16% * (1 - var(--we-wallpaper-opacity, 0))));
+  border: 1px solid var(--peak-line);
+  border-radius: 12px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .08), 0 14px 32px rgba(0, 0, 0, .14);
+  font-variant-numeric: tabular-nums;
 }
 body[data-ds-dark-theme] .peak-badge-card {
-  background: var(--dsw-static-neutral-bluish-875);
-  background: color-mix(in srgb, var(--dsw-static-neutral-bluish-875), var(--we-surface-tint-dark, #232324) calc(30% * (1 - var(--we-wallpaper-opacity, 0))));
+  background: #252824;
+  background: color-mix(in srgb, #252824, var(--we-surface-tint-dark, #252824) calc(16% * (1 - var(--we-wallpaper-opacity, 0))));
 }
-.peak-badge-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 12px; }
-.peak-badge-row + .peak-badge-row { border-top: 1px solid var(--dsw-alias-border-l1); padding-top: 6px; }
-.peak-badge-key { color: var(--dsw-alias-label-secondary); flex: none; }
-/* A row is one line by contract: every value here is a short fact (a date, a
-   rate, a window), and the card is sized for the longest of them. Letting one
-   wrap puts an orphaned word on a second line and the row reads as a mistake. */
-.peak-badge-value { text-align: right; white-space: nowrap; }
-.peak-badge-value[data-tone="peak"] { color: var(--dsw-alias-state-warn-primary); }
-.peak-badge-value[data-tone="off"] { color: var(--dsw-alias-label-secondary); }
-.peak-badge-foot { font-size: 11px; line-height: 1.5; color: var(--dsw-alias-label-secondary); }
+.peak-badge-card > * { flex-shrink: 0; }
+.peak-badge-header {
+  display: flex; flex-direction: column; gap: 7px; padding: 1px 1px 9px;
+  border-bottom: 1px solid var(--peak-line);
+}
+.peak-badge-caption {
+  color: var(--peak-muted); font-size: 10px; font-weight: 640; line-height: 1.4;
+  letter-spacing: .06em; text-transform: uppercase;
+}
+.peak-badge-summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+}
+.peak-badge-state {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 22px; font-weight: 670; line-height: 1.16; color: var(--peak-ink);
+}
+.peak-badge-state > .peak-badge-dot { width: 8px; height: 8px; }
+.peak-badge-state[data-tone="peak"], .peak-badge-value[data-tone="peak"] { color: var(--peak-warning); }
+.peak-badge-state[data-tone="off"], .peak-badge-value[data-tone="off"] { color: var(--peak-accent); }
+.peak-badge-date { color: var(--peak-muted); font-size: 11px; line-height: 1.4; }
+.peak-badge-metrics { display: grid; gap: 0; }
+.peak-badge-row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  padding: 5px 1px; font-size: 12px; line-height: 1.45;
+}
+.peak-badge-row + .peak-badge-row { border-top: 1px solid var(--peak-faint); }
+.peak-badge-key { color: var(--peak-muted); flex: none; }
+.peak-badge-value {
+  min-width: 0; overflow-wrap: anywhere; text-align: right; font-weight: 560;
+}
+.peak-badge-foot {
+  border-top: 1px solid var(--peak-faint); padding-top: 8px;
+  font-size: 11px; line-height: 1.5; color: var(--peak-muted);
+}
 .peak-badge-controls {
-  display: flex; flex-direction: column; gap: 6px;
-  border-top: 1px solid var(--dsw-alias-border-l1); padding-top: 6px;
+  display: flex; flex-direction: column; gap: 8px; padding: 8px 9px;
+  background: var(--peak-control); border: 1px solid var(--peak-faint); border-radius: 6px;
 }
-.peak-badge-control { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; }
+.peak-badge-control { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
 .peak-badge-select {
-  font: inherit; font-size: 12px; height: 22px; padding: 0 4px; box-sizing: border-box; cursor: pointer;
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-static-neutral-bluish-00);
-  border: 1px solid var(--dsw-alias-border-l2); border-radius: 6px;
+  font: inherit; font-size: 12px; height: 25px; padding: 0 6px; box-sizing: border-box; cursor: pointer;
+  color: var(--peak-ink); background: var(--peak-control);
+  border: 1px solid var(--peak-control-line); border-radius: 5px;
 }
-body[data-ds-dark-theme] .peak-badge-select { background: var(--dsw-static-neutral-bluish-850); }
 .peak-badge-check {
   display: inline-flex; align-items: center; gap: 6px;
-  font: inherit; font-size: 12px; color: var(--dsw-alias-label-primary); cursor: pointer;
+  font: inherit; font-size: 12px; color: var(--peak-ink); cursor: pointer;
 }
-.peak-badge-check[data-unavailable="yes"] { color: var(--dsw-alias-label-secondary); cursor: default; }
-/* The status words beside the box. Wraps rather than pushing the box out of the
-   card, and never shrinks below legibility: this is the line that explains a
-   refusal, so it must not be the thing that gets clipped. */
-.peak-badge-note { font-size: 11px; color: var(--dsw-alias-label-secondary); min-width: 0; }
-.peak-badge-check input { width: 14px; height: 14px; margin: 0; accent-color: var(--dsw-alias-brand-primary, #4176e6); }
-/* The pre-switch notice.
-   Fixed to the viewport, not to the chip: the clock that raises it runs whether
-   or not a conversation is open, so the notice has to be able to appear when the
-   chip is not on screen at all. Same corner and stacking order as the skill
-   centre's toasts, because two plugins of one family should not disagree about
-   where a transient message goes.
-   The surface is --dsw-alias-toast-bg, DSH's own toast token, and it is dark in
-   BOTH themes — so the ink is a static light palette entry, never a flipping
-   label alias. (That mistake is what shipped black-on-black in the sibling
-   plugin.) */
+.peak-badge-check[data-unavailable="yes"] { color: var(--peak-muted); cursor: default; }
+.peak-badge-note { font-size: 11px; line-height: 1.4; color: var(--peak-muted); min-width: 0; }
+.peak-badge-check input { width: 14px; height: 14px; margin: 0; accent-color: var(--peak-accent); }
+.peak-badge-chip:focus-visible, .peak-badge-select:focus-visible,
+.peak-badge-check input:focus-visible, .peak-badge-toastclose:focus-visible {
+  outline: 2px solid var(--peak-focus); outline-offset: 2px;
+}
 .peak-badge-toast {
   position: fixed; right: 20px; bottom: 20px; z-index: 2147483002;
-  width: 304px; box-sizing: border-box; padding: 10px 12px;
-  display: flex; align-items: flex-start; gap: 8px;
-  font-size: 12px; line-height: 1.5;
-  color: var(--dsw-static-neutral-bluish-00, #fff);
-  background: var(--dsw-alias-toast-bg, #353638);
-  border: 1px solid rgba(255, 255, 255, .1);
-  border-radius: 10px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, .24);
+  width: min(322px, calc(100vw - 40px)); box-sizing: border-box; padding: 11px 12px;
+  display: flex; align-items: flex-start; gap: 9px;
+  font-size: 12px; line-height: 1.5; font-variant-numeric: tabular-nums;
+  color: #eff3ea; background: #262c27; border: 1px solid #535c54;
+  --peak-focus: #93dccd;
+  border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .24);
 }
-/* The dot reuses the chip's shape rule. A notice about money should be
-   recognisable as the same object as the chip it belongs to. */
-.peak-badge-toast > .peak-badge-dot { margin-top: 5px; flex: none; color: var(--dsw-static-neutral-bluish-300, #cfd3d6); }
-.peak-badge-toast[data-entering="peak"] > .peak-badge-dot { color: var(--dsw-static-amber-400, #f7ad31); }
-.peak-badge-toast[data-entering="off"] > .peak-badge-dot { color: var(--dsw-static-green-400, #4ed17e); }
+.peak-badge-toast > .peak-badge-dot { margin-top: 6px; color: #c3cdc4; }
+.peak-badge-toast[data-entering="peak"] > .peak-badge-dot { color: #f2c17d; }
+.peak-badge-toast[data-entering="off"] > .peak-badge-dot { color: #89d5c3; }
 .peak-badge-toasttext { flex: 1; min-width: 0; }
-.peak-badge-toasttitle { font-weight: 600; }
+.peak-badge-toasttitle { font-weight: 650; }
 .peak-badge-toastclose {
-  flex: none; width: 18px; height: 18px; padding: 0; margin: -1px -2px 0 0; box-sizing: border-box;
-  font: inherit; font-size: 14px; line-height: 1; cursor: pointer;
-  color: inherit; background: transparent; border: 0; border-radius: 5px; opacity: .7;
+  flex: none; width: 24px; height: 24px; padding: 0; margin: -2px -3px 0 0; box-sizing: border-box;
+  font: inherit; font-size: 16px; line-height: 1; cursor: pointer;
+  color: inherit; background: transparent; border: 0; border-radius: 4px;
 }
-.peak-badge-toastclose:hover { opacity: 1; background: rgba(255, 255, 255, .16); }
+.peak-badge-toastclose:hover { background: #424d43; }
+@media (forced-colors: active) {
+  .peak-badge-dot { forced-color-adjust: none; background: CanvasText; }
+  .peak-badge-chip:focus-visible, .peak-badge-select:focus-visible,
+  .peak-badge-check input:focus-visible, .peak-badge-toastclose:focus-visible { outline-color: Highlight; }
+}
 `;
 
     /**
@@ -1362,12 +1305,18 @@ body[data-ds-dark-theme] .peak-badge-select { background: var(--dsw-static-neutr
               role: 'dialog',
               'aria-label': text.title,
             },
-              // `state.dateText` is a bare ISO date on purpose; the weekday is
-              // rendered here so it follows the language.
-              h(Row, { label: text.state, value: `${label} · ${state.dateText}${state.weekday === undefined ? '' : ` ${text.weekday[state.weekday]}`}`, tone: status }),
-              h(Detail, { label: text.discount, value: rate, tone: status }),
-              h(Detail, { label: text.next, value: nextText }),
-              h(Detail, { label: text.schedule, value: status === 'unknown' ? null : state.schedule }),
+              h('header', { className: 'peak-badge-header' },
+                h('div', { className: 'peak-badge-caption' }, text.title),
+                h('div', { className: 'peak-badge-summary' },
+                  h('strong', { className: 'peak-badge-state', 'data-tone': status },
+                    h('span', { className: 'peak-badge-dot', 'aria-hidden': true }),
+                    label),
+                  state.dateText ? h('span', { className: 'peak-badge-date' },
+                    `${state.dateText}${state.weekday === undefined ? '' : ` · ${text.weekday[state.weekday]}`}`) : null)),
+              h('div', { className: 'peak-badge-metrics' },
+                h(Detail, { label: text.discount, value: rate, tone: status }),
+                h(Detail, { label: text.next, value: nextText }),
+                h(Detail, { label: text.schedule, value: status === 'unknown' ? null : state.schedule })),
               renderAlertControls(setTick),
               h('div', { className: 'peak-badge-foot' }, reasonSentence(state)))
           : null);

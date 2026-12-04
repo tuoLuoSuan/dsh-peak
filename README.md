@@ -1,39 +1,14 @@
-# dsh-peak-badge
+# dsh-peak
 
-点一下就知道现在 DeepSeek 是按**高峰价**还是**空闲价**计费。
+在 DeepSeek Harness 输入框旁看当前费率、下次切换时间和提醒。不访问网络，不拦截请求。
 
-<img src="https://raw.githubusercontent.com/tuoLuoSuan/dsh-peak/main/docs/composer.png" width="1000" alt="输入框工具行最左边的胶囊">
+<img src="https://raw.githubusercontent.com/tuoLuoSuan/dsh-peak/main/docs/instrument-panel.png" width="1000" alt="dsh-peak 小仪表：浅色主题显示谷时，深色主题显示峰时，展开后可看计费和下一次切换">
 
-组件是一个小胶囊（chip），挂在输入框工具行的最左边（`conversation.input.left`）。
-胶囊左边一个小圆点，颜色跟着状态走：高峰是琥珀色，空闲是中性色。
-点开是一张小卡片，写着当前状态、计费方式、下次切换的时间和倒计时，以及此刻**为什么**是这个状态。
+- **一眼看状态**：琥珀色标出峰时，青绿色标出谷时，日历未覆盖的工作日标为未知。胶囊同时写明状态，不靠颜色传达。
+- **展开看明细**：日期、费率、下次切换时间、工作日高峰时段和判定理由在同一张卡片。支持中文和英文。
+- **快切换时提醒**：提前量和系统通知可分开设置；切回窗口会立刻更新，而不必等下一次轮询。
 
-两个状态、浅色和深色主题各来一张。这些图都是 `demo/` 里渲染出来的，跟仓库里的代码同源，
-不是另画的（见[截图是怎么来的](#截图是怎么来的)）：
-
-| 空闲（默认） | 高峰 | 深色主题 |
-|---|---|---|
-| <img src="https://raw.githubusercontent.com/tuoLuoSuan/dsh-peak/main/docs/chip.png" width="300" alt="空闲"> | <img src="https://raw.githubusercontent.com/tuoLuoSuan/dsh-peak/main/docs/chip-peak.png" width="300" alt="高峰"> | <img src="https://raw.githubusercontent.com/tuoLuoSuan/dsh-peak/main/docs/chip-dark.png" width="300" alt="深色"> |
-
-点开的卡片，三个变体：中文空闲、中文高峰、英文空闲。中文空闲那张是**故意挑的最长的一种**：
-国庆节里离下个高峰还有 4 天，`下次切换` 这一行是整张卡片能印出的最宽的值。
-
-| 中文 · 空闲 | 中文 · 高峰 | English · off-peak |
-|---|---|---|
-| <img src="https://raw.githubusercontent.com/tuoLuoSuan/dsh-peak/main/docs/card-off.png" width="312" alt="卡片：中文空闲"> | <img src="https://raw.githubusercontent.com/tuoLuoSuan/dsh-peak/main/docs/card-peak.png" width="312" alt="卡片：中文高峰"> | <img src="https://raw.githubusercontent.com/tuoLuoSuan/dsh-peak/main/docs/card-en.png" width="312" alt="卡片：英文"> |
-
-底部那一行 `系统通知` 有四种状态，每种都把话写在勾选框旁边。左边是权限被拒（**还能再点一次**），
-右边是这台机器根本没有通知接口（**唯一会变灰的那种**）：
-
-| 权限被拒 | 没有通知接口 |
-|---|---|
-| <img src="https://raw.githubusercontent.com/tuoLuoSuan/dsh-peak/main/docs/card-denied.png" width="312" alt="卡片：权限被拒绝"> | <img src="https://raw.githubusercontent.com/tuoLuoSuan/dsh-peak/main/docs/card-unsupported.png" width="312" alt="卡片：没有通知接口"> |
-
-还差几分钟要切换时，右下角会主动弹一条，不用你去点开卡片：
-
-| 要进高峰了 | 要进空闲了 | 深色主题 |
-|---|---|---|
-| <img src="https://raw.githubusercontent.com/tuoLuoSuan/dsh-peak/main/docs/alert-peak.png" width="312" alt="提醒：即将进入高峰"> | <img src="https://raw.githubusercontent.com/tuoLuoSuan/dsh-peak/main/docs/alert-off.png" width="312" alt="提醒：即将进入空闲"> | <img src="https://raw.githubusercontent.com/tuoLuoSuan/dsh-peak/main/docs/alert-peak-dark.png" width="312" alt="提醒：深色"> |
+预览用真实客户端 UI、固定时间和模拟 DSH 服务绘制（见[截图是怎么来的](#截图是怎么来的)）。
 
 ## 切换前提醒
 
@@ -366,32 +341,10 @@ TZ=Pacific/Kiritimati   node verify-policy.mjs
    一样。`onBlur` 保留下来只管键盘：焦点移到真正的兄弟节点时收起来，
    `relatedTarget === null`（焦点离开文档）那条路已经由指针监听器先一步处理了。
 
-6. **胶囊和卡片的底色必须是不透明色，而且必须读静态色板。** 壁纸插件
-   （`dsh-wallpaper-engine`）一装，它就在 `<body>` 上挂 `data-we-glass-page`，
-   然后把**所有能画出实色面的别名 token** 都折进玻璃配方：输入框的
-   `--dsw-specific-input-major`、卡片原来用的 `--dsw-alias-bg-overlay`，
-   还有 `--dsw-alias-bg-layer-1/2/3`、几个 button-fill。两个症状都是用户抓到的：
-   胶囊原来是 `background: transparent`，壁纸直接透上来，12px 的字落在壁纸花纹上；
-   卡片读了被改写过的 `--dsw-alias-bg-overlay`，于是**点开的面板是透明的**。
-   **靠 `var(token, #fallback)` 的回退救不回来**——改写的值是 `color-mix(...)`，
-   是合法值，变量依然存在，回退永远不触发。
-   现在胶囊用 `--dsw-static-neutral-bluish-00` / `-850`（正是那个面色 token 在没装
-   插件时的两个取值，所以实心胶囊在两种主题下都和输入框同色），卡片用
-   `--dsw-static-neutral-bluish-150` / `-875`（`--dsw-alias-bg-overlay` 不透明时
-   背后的那对值）。`verify-policy.mjs` 会把四个底色都抠出来，确认它们是实色
-   token、浅深不同色、不是 `transparent`，并禁止卡片回退到 `--dsw-alias-bg-overlay`；
-   再算一遍文字对底色的对比度（胶囊 5.8:1 / 9.3:1，卡片 16:1 / 15:1）。
-
-   实心之后又加了一点**壁纸自己的颜色**（`--we-surface-tint-light` / `-dark`，插件
-   会先把它钳进每个主题的可读亮度带），这样实心面不至于像贴在画上的贴纸。两条
-   线卡着它：混合里**没有任何 `transparent`**，所以结果不可能变成窗口；权重是
-   `calc(25% * (1 - var(--we-wallpaper-opacity, 0)))`（卡片 30%），跟着壁纸的
-   不透明度走，壁纸淡出时权重归零、退回纯静态色。权重是量出来的：12% 那次整段
-   位移只有 4 个 RGB 单位（`#b98f5e` 混进 `bluish-150` 得到 `#e9ecf1`，肉眼看不见）。
-   另外**这个 `calc()` 的写法是有讲究的**：`calc((100% - var(--o, 0)) * 12%)` 能过
-   `CSS.supports()`，却会在计算值阶段被 Chromium **静默丢掉**，结果退回上面那条静态
-   声明、看起来「加过了」其实一点没加。必须写成 `calc(12% * (1 - var(--o, 0)))`，
-   验证器现在只认这一种写法。
+6. **胶囊和卡片的底色必须不透明。** 壁纸插件会把宿主的页面和浮层背景变量改成
+   半透明色，所以这里使用明确的浅色和深色底色，而不是宿主的浮层别名。只以 14%（胶囊）或
+   16%（卡片）的上限混入壁纸色，且两个混合色都是实色。验证器用最不利的白/黑壁纸色分别
+   检查正文、次要文字、峰时和谷时颜色，要求至少 4.5:1。
 
 7. **样式表那个模板字面量里不能出现反引号。** 里面的内容是 CSS，不是源码，所以写在
    里面的注释得小心：反引号会**提前结束字面量**，整个 `client.js` 就成了语法错误，
@@ -407,8 +360,8 @@ TZ=Pacific/Kiritimati   node verify-policy.mjs
 ### 颜色别用 `--dsw-alias-state-idle-primary`
 
 它在浅色主题下是 `--dsw-static-neutral-300`，也就是 `#d4d4d4`。那是画边框用的灰，
-1.2:1，在白底输入行里几乎看不见（第一版就是这样，被用户抓到了）。谷时/未知改用
-`--dsw-alias-label-secondary`（中性蓝灰 #61666b，约 5.0:1），它在浅色和深色主题下都跟着走。
+1.2:1，在白底输入行里几乎看不见（第一版就是这样，被用户抓到了）。新面板使用主题内的
+青绿谷时色和中性未知色，两种主题都检查文字和背景对比度。
 
 ### 圆点要显式写 `corner-shape: round`
 
@@ -431,8 +384,7 @@ TZ=Pacific/Kiritimati   node verify-policy.mjs
 `dsh-client-ui-commands` 的 `.EhuiKa_card`（`lib/client.js:1166`），
 都是 `bottom: calc(100% + 4px)` 的绝对定位。所以这里不需要 portal。
 
-样式只用 `--dsw-alias-*` 主题令牌，不引任何 Harness Client 包，
-不往 `document.body` 上挂东西。
+卡片自身不需要 portal，也不引入 Harness Client 包。短窗口中卡片内容可滚动。
 
 ## 无障碍
 
@@ -505,12 +457,15 @@ policy 是从里面切出来单独编译的，样式表是正则匹配的，这�
 同一个盲点里的最后一点：那个模板字面量里的内容**是 CSS，不是源码**，所以写在里面
 的块注释只有也在里面打开才算闭合——一个多出来的 `*/` 会关掉外层 JavaScript 打开的注释，
 后面的东西全被当成代码编译。所以验证器查的是**配对**而不是「不许出现」，顺便数了一遍
-规则条数（现在 34 条）：一条规则被多余的定界符吞掉时，字面量其余部分完好无损，
+规则条数：一条规则被多余的定界符吞掉时，字面量其余部分完好无损，
 别的断言全都会过。
 
 ## 截图是怎么来的
 
-这些图都是从仓库里的代码渲染出来的，所以不会和代码说的不一样：
+打开 [`demo/panel-preview.html`](demo/panel-preview.html) 可以看到两种主题。它通过固定时间和最小的
+DSH/React 测试夹具加载整个 `client.js`，预览的卡片不是单独画出来的。仓库首页的主图来自这个页面。
+
+以下单组件截图脚本仍可用于检查紧凑布局及提醒状态：
 
 ```
 node demo/shoot.mjs
@@ -520,10 +475,7 @@ node demo/shoot.mjs
 `#region styles` 里**切出来的真 CSS**（连主题令牌都换成了官方主题里解析出来的值）。
 `demo/shoot.mjs` 用无头 Edge 打开它，按元素裁剪，写进 `docs/`。
 
-胶囊只有 52 css px 宽，所以它的截图按 6 倍像素渲染（卡片 4 倍，提醒条 3 倍），放进 README 里
-再放大也不糊。每张图的倍率写在 `demo/shoot.mjs` 的 `SHOTS` 里。图片在 README 里显示成
-300 px（胶囊）和 312 px（卡片与提醒条），这两个数字也是写在 `<img>` 标签上的：Markdown 的
-`![]()` 语法带不了 `width`，所以这里用的是 HTML。
+胶囊和卡片分别以较高的像素倍率裁剪，倍率写在 `demo/shoot.mjs` 的 `SHOTS` 里。
 
 卡片截图里那四种通知状态不是四张手改的图，是同一个页面加 `?notify=prompt|denied|unsupported|idle`
 拍的——真的权限由浏览器给，`file://` 页面骗不到，所以这个查询参数是唯一能把「权限被拒」
@@ -533,14 +485,14 @@ node demo/shoot.mjs
 提醒条是 `position: fixed`，量到的是**视口坐标**，所以它拿的是单独一张页面
 （`?view=toast`）、不是在卡片那张上面叠着拍——页面一旦滚动，两者就对不上了。
 
-`src` 写的是 `https://raw.githubusercontent.com/...` 的绝对地址，不是 `docs/chip.png`
+`src` 写的是 `https://raw.githubusercontent.com/...` 的绝对地址，不是 `docs/instrument-panel.png`
 这种相对路径。相对路径其实也能显示——npm 会拿 `repository` 字段去 GitHub 上找图
 （本机另一个插件就是这么发的，页面上图是好的）。这里仍然用绝对地址，是因为它不依赖
 那条规则：不管谁在渲染、按什么规则找图，那个地址都指向同一张图。附带的好处是装完包
 在本地翻这份 README 时图也看得见——`docs/` 不在 `files` 里、不进 tarball，相对路径
 在这里是找不到文件的。
 
-开头那张三格合成图是例外：它不是三张并排，而是三行竖排。并排时每一格只分到整栏的三分之一，
+旧版的 `composer.png` 是三行竖排。并排时每一格只分到整栏的三分之一，
 620 px 的输入框被压到两百来 px，再高的倍率也救不回来。竖排之后每格占满整栏，输入框显示成
 620 px 上下，比它本身还大一点。每格的框高还是量出来的：`demo/shoot.mjs` 会读 iframe 里
 `.composer` 的实际高度，再把框设成那么高——写死的话，要么切掉一截，要么留一条深色主题画下去的
