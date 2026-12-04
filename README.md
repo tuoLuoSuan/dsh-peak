@@ -90,7 +90,7 @@ profile 名就是侧栏「工作区」对应的那个（桌面端默认 `desktop
 ### 装 npm 上的版本
 
 ```
-dsh plugin --profile desktop add dsh-peak@0.2.2
+dsh plugin --profile desktop add dsh-peak@0.2.3
 ```
 
 **别装成 `dsh-peak-badge`。** 那个裸名字是**别人的包**（`mj5809`，停在 0.1.1，不是本项目）——
