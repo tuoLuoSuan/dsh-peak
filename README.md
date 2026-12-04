@@ -88,7 +88,7 @@ profile 名就是侧栏「工作区」对应的那个（桌面端默认 `desktop
 ### 装 npm 上的版本
 
 ```
-dsh plugin --profile desktop add dsh-peak@0.2.1
+dsh plugin --profile desktop add dsh-peak@0.2.2
 ```
 
 **别装成 `dsh-peak-badge`。** 那个裸名字是**别人的包**（`mj5809`，停在 0.1.1，不是本项目）——
@@ -98,6 +98,8 @@ dsh plugin --profile desktop add dsh-peak@0.2.1
 两者代码同源，改名只是为了让市场里那张卡片显示成一行。
 
 npm 上那份跟这个仓库同源，但不会自动跟着 `main` 走，想拿到新版本得等下一次发布。
+
+`0.2.2` 补齐了 2027 年节假日，修复跨年后的高峰倒计时和提醒。
 
 `0.2.1` 只改了一处元数据：包里的 `repository` 指向新仓库名 `tuoLuoSuan/dsh-peak`（0.2.0 里还是改名前的
 `dsh-peak-badge`）。代码没变。这一项对外是有用的——插件目录判断「这个仓库在 npm 上叫什么」时，会核对

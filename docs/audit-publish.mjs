@@ -18,11 +18,11 @@
  *   2  the check could not run (no browser for the load probe); says nothing
  *      about the package, but a release gate should not pass on a shrug
  */
-import { readFileSync, existsSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { join, relative, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const SKIP_DIRS = new Set(['node_modules', '.git', 'preview', 'screenshots'])
@@ -75,25 +75,36 @@ function loadProbe() {
 </body></html>`
   const page = join(ROOT, '.tmp-audit-load.html')
   writeFileSync(page, probe, 'utf8')
-  const edge = [
-    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-    'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
-  ].find((candidate) => existsSync(candidate))
-  if (edge === undefined) return { verdict: 2, detail: 'no Edge binary found, so the bundle was not loaded anywhere' }
-  const profile = join(ROOT, '.tmp-audit-load-profile')
-  const url = 'file:///' + page.replace(/\\/g, '/')
-  let dom = ''
+  const browsers = [
+    ['Edge', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'],
+    ['Edge', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'],
+    ['Chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe'],
+    ['Chrome', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'],
+  ].filter(([, binary]) => existsSync(binary))
+  const url = pathToFileURL(page).href
+  const failures = []
+  let match = null
+  let browser = ''
   try {
-    dom = execFileSync(edge, ['--headless=new', '--disable-gpu', '--no-sandbox',
-      `--user-data-dir=${profile}`, '--dump-dom', url], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 })
-  } catch (error) {
-    return { verdict: 2, detail: `the browser did not run: ${error.message}` }
+    for (const [name, binary] of browsers) {
+      const profile = mkdtempSync(join(ROOT, ".tmp-audit-load-profile-"))
+      try {
+        const dom = execFileSync(binary, ['--headless=new', '--disable-gpu', '--no-sandbox',
+          '--no-first-run', `--user-data-dir=${profile}`, '--dump-dom', url],
+        { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, timeout: 30000 })
+        match = dom.match(/<pre id="out">([\s\S]*?)<\/pre>/)
+        if (match !== null) { browser = name; break }
+        failures.push(`${name}: no probe output (${dom.length} bytes)`)
+      } catch (error) {
+        failures.push(`${name}: ${error.message}`)
+      } finally {
+        try { rmSync(profile, { recursive: true, force: true }) } catch { /* browser may still hold it */ }
+      }
+    }
   } finally {
-    try { rmSync(profile, { recursive: true, force: true }) } catch { /* the browser may still hold it */ }
     try { rmSync(page, { force: true }) } catch { /* nothing to clean */ }
   }
-  const match = dom.match(/<pre id="out">([\s\S]*?)<\/pre>/)
-  if (match === null) return { verdict: 2, detail: `the probe page produced no output (${dom.length} bytes of DOM)` }
+  if (match === null) return { verdict: 2, detail: failures.join('; ') || 'no Edge or Chrome binary found' }
   const result = JSON.parse(match[1])
   const reached = typeof result.state === 'string'
     && (result.state === 'factory ran' || result.state.startsWith('factory threw'))
@@ -106,7 +117,7 @@ function loadProbe() {
   if (result.factoryType !== 'function') {
     return { verdict: 1, detail: 'the bundle registered without a factory' }
   }
-  return { verdict: 0, detail: `client.js parses in Edge and registers ${result.id} (${result.state})` }
+  return { verdict: 0, detail: `client.js parses in ${browser} and registers ${result.id} (${result.state})` }
 }
 
 const load = loadProbe()
