@@ -185,7 +185,7 @@ window.__ModuleLoader__.load({
       }
     }
 
-    /** The current 谷时 window, or undefined during peak. */
+    /** The current peak window, or undefined off-peak. */
     function activePeakWindow(minuteOfDay) {
       for (const [open, close] of PEAK_WINDOWS) {
         if (minuteOfDay >= open && minuteOfDay < close) return [open, close];
@@ -267,6 +267,7 @@ window.__ModuleLoader__.load({
           // what lets `verify-policy.mjs` execute this region on its own.
           next = {
             at: hhmm(reach.open),
+            atMs: targetMs,
             inDays: reach.inDays,
             leftMinutes: Math.max(1, Math.round((targetMs - nowMs) / 60000)),
           };
@@ -324,6 +325,7 @@ window.__ModuleLoader__.load({
       if (peakWindow !== undefined) {
         const closeAt = new Date(nowMs + CHINA_UTC_OFFSET_MS);
         closeAt.setUTCHours(Math.floor(peakWindow[1] / 60), peakWindow[1] % 60, 0, 0);
+        const targetMs = closeAt.getTime() - CHINA_UTC_OFFSET_MS;
         return {
           status: 'peak',
           dateText,
@@ -333,8 +335,9 @@ window.__ModuleLoader__.load({
           schedule,
           next: {
             at: hhmm(peakWindow[1]),
+            atMs: targetMs,
             inDays: 0,
-            leftMinutes: Math.max(1, Math.round((closeAt.getTime() - CHINA_UTC_OFFSET_MS - nowMs) / 60000)),
+            leftMinutes: Math.max(1, Math.round((targetMs - nowMs) / 60000)),
           },
         };
       }
@@ -384,6 +387,7 @@ window.__ModuleLoader__.load({
         // the complement of where we are. Only one of the two saves money.
         entering: state.status === 'peak' ? 'off' : 'peak',
         at: next.at,
+        atMs: next.atMs,
         inDays: next.inDays,
         leftMinutes: next.leftMinutes,
       };
@@ -858,6 +862,7 @@ body[data-ds-dark-theme] .peak-badge-select { background: var(--dsw-static-neutr
     let notifyHint = null;
     let announcedKey = null;
     let toastNode = null;
+    let toastExpiresAt = null;
     let toastDispose = null;
     let alertTimer = null;
 
@@ -917,6 +922,7 @@ body[data-ds-dark-theme] .peak-badge-select { background: var(--dsw-static-neutr
     }
 
     function closeToast() {
+      toastExpiresAt = null;
       if (typeof toastDispose === 'function') {
         toastDispose();
         toastDispose = null;
@@ -936,7 +942,7 @@ body[data-ds-dark-theme] .peak-badge-select { background: var(--dsw-static-neutr
      * exactly when the user is reading something else and about to start a job.
      * Building it here also keeps the component a pure function of the verdict.
      */
-    function showToast(plan) {
+    function showToast(plan, nowMs) {
       closeToast();
       if (typeof document === 'undefined' || document.body === null || document.body === undefined) return;
       ensureStyles();
@@ -977,7 +983,10 @@ body[data-ds-dark-theme] .peak-badge-select { background: var(--dsw-static-neutr
       // bundle code executes in a client half, where the ambient timer globals are
       // trapped. Keeping the dispose is what lets a second notice replace this one
       // instead of stacking beneath it.
-      if (alertTimer !== null) toastDispose = alertTimer.timeout(closeToast, TOAST_MS);
+      // Never keep a warning visible past its actual price change. Keep the
+      // deadline too: a sleeping browser can delay the timeout until after focus.
+      toastExpiresAt = Math.min(nowMs + TOAST_MS, plan.atMs);
+      if (alertTimer !== null) toastDispose = alertTimer.timeout(closeToast, toastExpiresAt - nowMs);
     }
 
     function fireSystemNotification(plan) {
@@ -1000,6 +1009,26 @@ body[data-ds-dark-theme] .peak-badge-select { background: var(--dsw-static-neutr
     }
 
     /**
+     * Background tabs may throttle or suspend timers. Re-check immediately upon
+     * returning, with the same disposer discipline as the interval.
+     */
+    function subscribeToResume(refresh) {
+      const visible = () => {
+        if (document.visibilityState !== 'hidden') refresh();
+      };
+      const subscriptions = [
+        [typeof document === 'undefined' ? null : document, 'visibilitychange', visible],
+        [typeof window === 'undefined' ? null : window, 'focus', refresh],
+        [typeof window === 'undefined' ? null : window, 'pageshow', refresh],
+      ].filter(([target]) => target && typeof target.addEventListener === 'function'
+        && typeof target.removeEventListener === 'function');
+      for (const [target, type, listener] of subscriptions) target.addEventListener(type, listener);
+      return () => {
+        for (const [target, type, listener] of subscriptions) target.removeEventListener(type, listener);
+      };
+    }
+
+    /**
      * Start the pre-switch clock and return its unsubscriber.
      *
      * Owned by `apply`, not by the chip, because the chip only exists while a
@@ -1018,9 +1047,11 @@ body[data-ds-dark-theme] .peak-badge-select { background: var(--dsw-static-neutr
         // has, say nothing and leave the edge un-announced, so the next tick tries
         // again instead of burning the one chance to speak.
         if (typeof document === 'undefined' || document.body === null || document.body === undefined) return;
+        const nowMs = Date.now();
+        if (toastExpiresAt !== null && nowMs >= toastExpiresAt) closeToast();
         let state;
         try {
-          state = peakState(Date.now());
+          state = peakState(nowMs);
         } catch (error) {
           console.error('[peak-badge] the alert clock could not read the time', error);
           return;
@@ -1032,13 +1063,18 @@ body[data-ds-dark-theme] .peak-badge-select { background: var(--dsw-static-neutr
         // while the chip is mounted and this clock is not, so a language switched
         // on another page would otherwise be spoken here in the old one.
         localize(ctx);
-        showToast(plan);
+        showToast(plan, nowMs);
         fireSystemNotification(plan);
       };
       // One pass immediately: a plugin enabled two minutes before a switch should
       // say so at once rather than at the first tick thirty seconds later.
       announce();
-      return timer.interval(announce, TICK_MS);
+      const stopTimer = timer.interval(announce, TICK_MS);
+      const stopResume = subscribeToResume(announce);
+      return () => {
+        stopResume();
+        if (typeof stopTimer === 'function') stopTimer();
+      };
     }
 
     // #endregion
@@ -1214,24 +1250,21 @@ body[data-ds-dark-theme] .peak-badge-select { background: var(--dsw-static-neutr
       }, []);
 
       React.useEffect(() => {
-        // Both the service lookup and the interval must sit inside the guard: a
-        // disposed context throws INACTIVE_EFFECT (assertActive, called by
-        // ctx.effect, which backs every timer method) rather than returning
-        // nothing. Unmount normally races that disposal.
+        const refresh = () => setTick((value) => value + 1);
+        const stopResume = subscribeToResume(refresh);
+        // Retain the wake-up refresh even if the timer is not available.
         let dispose = null;
         try {
           const timer = pluginCtx === null ? undefined : pluginCtx.get('timer');
-          if (timer === undefined || typeof timer.interval !== 'function') return undefined;
-          dispose = timer.interval(() => {
-            setTick((value) => value + 1);
-          }, TICK_MS);
+          if (timer !== undefined && typeof timer.interval === 'function') {
+            dispose = timer.interval(refresh, TICK_MS);
+          }
         } catch (error) {
-          // A badge that never refreshes still beats a crashed composer row:
-          // the verdict stays right until the next unrelated re-render.
+          // Disposed contexts can throw INACTIVE_EFFECT here.
           console.error('[peak-badge] interval unavailable', error);
-          return undefined;
         }
         return () => {
+          stopResume();
           if (typeof dispose === 'function') dispose();
         };
       }, []);
