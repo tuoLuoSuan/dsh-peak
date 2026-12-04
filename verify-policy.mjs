@@ -114,8 +114,30 @@ if (policy !== undefined) {
   for (const [month, day] of [[1, 4], [2, 14], [2, 28], [5, 9], [9, 20], [10, 10], [1, 31], [3, 1]]) {
     check(`${month}/${day} is not a holiday`, String(nameOn(month, day)), 'undefined');
   }
-  check('coverage is derived from the table', HOLIDAY_COVERAGE.join(','), '2026');
-  check('latest covered year', String(LATEST_COVERED_YEAR), '2026');
+  for (const [month, day, name] of [
+    [1, 1, '元旦'], [1, 3, '元旦'],
+    [2, 5, '春节'], [2, 13, '春节'],
+    [4, 3, '清明节'], [4, 5, '清明节'],
+    [5, 1, '劳动节'], [5, 5, '劳动节'],
+    [6, 9, '端午节'], [9, 15, '中秋节'],
+    [10, 1, '国庆节'], [10, 7, '国庆节'],
+  ]) {
+    check(`2027 holiday boundary ${month}/${day}`, holidayLookup(2027, month, day)?.name, name);
+  }
+  let holidayDays2027 = 0;
+  const cursor2027 = new Date(Date.UTC(2027, 0, 1));
+  while (cursor2027.getUTCFullYear() === 2027) {
+    if (holidayLookup(2027, cursor2027.getUTCMonth() + 1, cursor2027.getUTCDate())) holidayDays2027 += 1;
+    cursor2027.setUTCDate(cursor2027.getUTCDate() + 1);
+  }
+  check('2027 holiday days total 29', String(holidayDays2027), '29');
+  for (const [month, day] of [[1, 31], [2, 14], [5, 8], [9, 26], [10, 9]]) {
+    const state = peakState(beijing(2027, month, day, 10, 0));
+    check(`2027 make-up weekend ${month}/${day}`, `${state.status}/${state.reason}`, 'off/makeup');
+  }
+
+  check('coverage is derived from the table', HOLIDAY_COVERAGE.join(','), '2026,2027');
+  check('latest covered year', String(LATEST_COVERED_YEAR), '2027');
 
   console.log('\n--- peak / off-peak verdicts (Beijing wall clock) ---');
   const OFF = 'rateOffPeak';
@@ -194,32 +216,37 @@ if (policy !== undefined) {
   check('Wed 09:00:30', shape(peakState(beijing(2026, 8, 19, 9, 0) + 30000)), 'peak | 0 12:00 180min | rateStandard | peakWorkday');
   check('Wed 08:59:45 — off-peak, 15 s before the window', shape(peakState(beijing(2026, 8, 19, 9, 0) - 15000)), `off | 0 09:00 1min | ${OFF} | workingDayOff`);
 
+  check('2026-12-31 18:00 finds the first 2027 peak after New Year', at(2026, 12, 31, 18, 0), `off | 4 09:00 5220min | ${OFF} | workingDayOff`);
+  check('2027-01-01 10:00 is off-peak for New Year', at(2027, 1, 1, 10, 0), `off | 3 09:00 4260min | ${OFF} | holiday(元旦) + allDayOff`);
+  check('2027-01-04 09:00 starts the first peak of the year', at(2027, 1, 4, 9, 0), 'peak | 0 12:00 180min | rateStandard | peakWorkday');
+  check('2027-12-31 18:00 does not guess a peak in 2028', at(2027, 12, 31, 18, 0), `off | — | ${OFF} | workingDayOff`);
+
   console.log('\n--- a year the table does not cover ---');
-  const unknown = peakState(beijing(2027, 1, 6, 10, 0));
-  check('Wed 2027-01-06 refuses to guess', unknown.status, 'unknown');
+  const unknown = peakState(beijing(2028, 1, 5, 10, 0));
+  check('Wed 2028-01-05 refuses to guess', unknown.status, 'unknown');
   check('it has no next-switch to offer', String(unknown.next), 'undefined');
   check('and names the limit as keys, not words', unknown.reason, 'tableExhausted');
-  check('with both years as parameters', `${unknown.reasonParams.latest}/${unknown.reasonParams.year}`, '2026/2027');
-  check('and an uncovered year cannot be walked into a peak', shape(peakState(beijing(2027, 1, 6, 10, 0))), 'unknown | — | — | tableExhausted(2026/2027)');
+  check('with both years as parameters', `${unknown.reasonParams.latest}/${unknown.reasonParams.year}`, '2027/2028');
+  check('and an uncovered year cannot be walked into a peak', shape(peakState(beijing(2028, 1, 5, 10, 0))), 'unknown | — | — | tableExhausted(2027/2028)');
 
   // The table stopping early only removes the days whose verdict *depends* on it.
-  // 2027-01-02 is a Saturday, and the official wording names weekends off-peak in
+  // 2028-01-01 is a Saturday, and the official wording names weekends off-peak in
   // full — with no reference to any year's notice — so this one is still a
   // confident verdict. Getting this wrong in the safe direction (saying 未知 for a
   // day the plugin can actually answer) is still wrong: it is the difference
   // between "I don't know" and "I do know and it is 谷时", and the card prints it.
-  const uncoveredSaturday = peakState(beijing(2027, 1, 2, 10, 0));
-  check('Sat 2027-01-02 is still a confident off-peak', uncoveredSaturday.status, 'off');
+  const uncoveredSaturday = peakState(beijing(2028, 1, 1, 10, 0));
+  check('Sat 2028-01-01 is still a confident off-peak', uncoveredSaturday.status, 'off');
   check('through the weekend rule, not the holiday table', uncoveredSaturday.reason, 'weekendUncovered');
   check('billed at the off-peak rate', uncoveredSaturday.discount, 'rateOffPeak');
   check('with the whole day named off-peak', uncoveredSaturday.tail, 'allDayOff');
   check('and the weekday still carried for the sentence', String(uncoveredSaturday.reasonParams.weekday), '6');
-  check('Sun 2027-01-03 too', shape(peakState(beijing(2027, 1, 3, 10, 0))), `off | — | ${OFF} | weekendUncovered(0) + allDayOff`);
-  // No next switch is invented: 2027-01-04 could be a holiday nobody has announced
+  check('Sun 2028-01-02 too', shape(peakState(beijing(2028, 1, 2, 10, 0))), `off | — | ${OFF} | weekendUncovered(0) + allDayOff`);
+  // No next switch is invented: 2028-01-03 could be a holiday nobody has announced
   // yet, so the walk stops on the same boundary the weekday verdict does.
   check('and no next switch is invented for it', String(uncoveredSaturday.next), 'undefined');
-  check('Mon 2027-01-04 still refuses to guess', peakState(beijing(2027, 1, 4, 10, 0)).status, 'unknown');
-  check('Tue 2027-01-05 too', peakState(beijing(2027, 1, 5, 10, 0)).status, 'unknown');
+  check('Mon 2028-01-03 still refuses to guess', peakState(beijing(2028, 1, 3, 10, 0)).status, 'unknown');
+  check('Tue 2028-01-04 too', peakState(beijing(2028, 1, 4, 10, 0)).status, 'unknown');
   check('a covered-year weekend is unaffected', shape(peakState(beijing(2026, 8, 22, 10, 0))), `off | 2 09:00 2820min | ${OFF} | weekend(6) + allDayOff`);
 
   // ---------------------------------------------------------------------------
@@ -282,7 +309,7 @@ if (policy !== undefined) {
         check('zh 调休 sentence says the rule out loud', zh.reasonSentence({ reason: 'makeup', reasonParams: { weekday: 6 }, tail: 'allDayOff' }), '调休上班日，但官方规则按周几算，周末一律空闲（周六），全天按空闲时段计价。');
         check('en 调休 sentence', en.reasonSentence({ reason: 'makeup', reasonParams: { weekday: 6 }, tail: 'allDayOff' }), 'A 调休 make-up workday, but the official rule counts the weekday, and weekends stay off-peak (Saturday). Billed off-peak all day.');
         check('working-day off-peak is one clause, not two', zh.reasonSentence({ reason: 'workingDayOff' }), '工作日非高峰时段，当前按空闲时段计价。');
-        check('the exhausted-table sentence fills both years', zh.reasonSentence({ reason: 'tableExhausted', reasonParams: { latest: 2026, year: 2027 } }), '节日表只到 2026 年，2027 年的法定节假日无从判断。');
+        check('the exhausted-table sentence fills both years', zh.reasonSentence({ reason: 'tableExhausted', reasonParams: { latest: 2027, year: 2028 } }), '节日表只到 2027 年，2028 年的法定节假日无从判断。');
         check('no English string is missing a sentence', en.reasonSentence({ reason: 'peakWorkday' }), 'Peak window on a working day, currently billed at the standard rate.');
 
         // The trap that started all of this: the restore path used to be a
@@ -342,8 +369,8 @@ if (policy !== undefined) {
           check('end to end: a holiday carries its own name into the sentence', sayZh(2026, 2, 17, 10, 0), '法定节假日：春节，全天按空闲时段计价。');
           check('end to end: 调休 says the rule out loud', sayZh(2026, 5, 9, 10, 0), '调休上班日，但官方规则按周几算，周末一律空闲（周六），全天按空闲时段计价。');
           check('end to end: a peak window', sayZh(2026, 8, 19, 9, 30), '工作日高峰时段，当前按标准价计价。');
-          check('end to end: an uncovered year fills both years', sayZh(2027, 1, 6, 10, 0), '节日表只到 2026 年，2027 年的法定节假日无从判断。');
-          check('end to end: an uncovered weekend still answers', sayZh(2027, 1, 2, 10, 0), '周六；官方规则里周末不查节假日表，全天按空闲时段计价。');
+          check('end to end: an uncovered year fills both years', sayZh(2028, 1, 5, 10, 0), '节日表只到 2027 年，2028 年的法定节假日无从判断。');
+          check('end to end: an uncovered weekend still answers', sayZh(2028, 1, 1, 10, 0), '周六；官方规则里周末不查节假日表，全天按空闲时段计价。');
           check('end to end: no placeholder is ever left unfilled', (() => {
             // A sweep over every reason the policy can produce: if a template and
             // its reasonParams ever disagree, `{...}` shows up here.
@@ -351,7 +378,7 @@ if (policy !== undefined) {
             const leaked = [
               [2026, 8, 19, 9, 30], [2026, 8, 19, 12, 30], [2026, 8, 19, 20, 0],
               [2026, 8, 22, 10, 0], [2026, 5, 9, 10, 0], [2026, 2, 17, 10, 0],
-              [2026, 10, 1, 10, 0], [2027, 1, 6, 10, 0], [2027, 1, 2, 10, 0],
+              [2026, 10, 1, 10, 0], [2028, 1, 5, 10, 0], [2028, 1, 1, 10, 0],
             ]
               .map(([y, m, d, hh, mm]) => api.reasonSentence(api.peakState(beijing(y, m, d, hh, mm))))
               .filter((sentence) => /\{\w+\}/.test(sentence));
@@ -623,6 +650,9 @@ if (policy !== undefined) {
     check('a weekend points at Monday, two days out',
       summary(planAt(2026, 8, 22, 10, 0, 3000)), 'peak @ 09:00 +2d in 2820min');
 
+    check('a warning leads into the first peak after New Year',
+      summary(planAt(2027, 1, 4, 8, 58, 2)), 'peak @ 09:00 +0d in 2min');
+
     // The dedupe key. This is the property the whole notice rests on: the clock
     // ticks every 30 s, so a stable key is what stops one edge being announced
     // four times with a visibly shrinking number.
@@ -651,7 +681,7 @@ if (policy !== undefined) {
     check('a null state says nothing', String(alertPlan(null, 30)), 'null');
     // The table-exhausted verdict has no `next` at all, and it must never be
     // dressed up as an imminent switch.
-    const exhausted = peakState(beijing(2027, 3, 10, 10, 0));
+    const exhausted = peakState(beijing(2028, 3, 8, 10, 0));
     check('an uncovered year still reports unknown', exhausted.status, 'unknown');
     check('an unknown verdict is never announced', String(alertPlan(exhausted, 30)), 'null');
   }

@@ -49,6 +49,8 @@ window.__ModuleLoader__.load({
      * Sources:
      *   2026 — 国务院办公厅关于2026年部分节假日安排的通知, 国办发明电〔2025〕7号
      *          https://www.gov.cn/zhengce/zhengceku/202511/content_7047091.htm
+     *   2027 — 国务院办公厅关于2027年部分节假日安排的通知, 国办发明电〔2026〕10号
+     *          https://www.shanghai.gov.cn/nw17239/20261114/ae2a0b85227b4109ab777dfc3b8c6638.html
      *
      * Holiday ranges are inclusive and written `[month, day]`; each row stays one
      * line so a future year's notice can replace its block wholesale.
@@ -70,6 +72,19 @@ window.__ModuleLoader__.load({
         // OFF-PEAK. They are kept only so the expanded card can say so out loud
         // instead of leaving the reader to guess.
         makeUp: [[1, 4], [2, 14], [2, 28], [5, 9], [9, 20], [10, 10]],
+      },
+      '2027': {
+        year: 2027,
+        rows: [
+          ['元旦', [[1, 1], [1, 3]]],
+          ['春节', [[2, 5], [2, 13]]],
+          ['清明节', [[4, 3], [4, 5]]],
+          ['劳动节', [[5, 1], [5, 5]]],
+          ['端午节', [[6, 9], [6, 9]]],
+          ['中秋节', [[9, 15], [9, 15]]],
+          ['国庆节', [[10, 1], [10, 7]]],
+        ],
+        makeUp: [[1, 31], [2, 14], [5, 8], [9, 26], [10, 9]],
       },
     };
 
