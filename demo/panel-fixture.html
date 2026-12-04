@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dsh-peak client fixture</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; }
+  body { font: 13px/1.4 system-ui, "Noto Sans CJK SC", sans-serif; color: #28312b; background: #f6f5ee; }
+  body[data-ds-dark-theme] { color: #dce4d8; background: #222622; }
+  main { display: grid; align-content: end; height: 100%; padding: 25px clamp(12px, 7vw, 42px) 29px; }
+  .dock { border: 1px solid #d9ddd3; border-radius: 13px; background: #fffdf9; padding: 11px 12px 9px; }
+  body[data-ds-dark-theme] .dock { border-color: #444f44; background: #2b342d; }
+  .prompt { opacity: .68; margin: 0 0 8px 1px; }
+  .toolbar { display: flex; align-items: center; gap: 8px; min-height: 25px; }
+  .model { opacity: .70; margin-left: auto; font-size: 11px; }
+  .send {
+    height: 22px; width: 22px; border-radius: 50%; background: #283e30; color: #fff;
+    font-size: 13px; text-align: center; line-height: 21px;
+  }
+  body[data-ds-dark-theme] .send { background: #dbe7dd; color: #24342a; }
+</style>
+<script>
+  // Only the harness is simulated. The plugin calls its real factory and emits
+  // its own elements, styles, copy and policy; no product markup is copied here.
+  let client, component;
+  let cursor = 0;
+  const states = [], refs = [], effects = [];
+  let queue = [];
+  const clock = { now: 0 };
+  Date.now = () => clock.now;
+  const events = {
+    onClick: 'click', onBlur: 'focusout', onKeyDown: 'keydown', onChange: 'change',
+  };
+  const React = {
+    memo: (fn) => fn,
+    useRef(value) { const i = cursor++; return refs[i] || (refs[i] = { current: value }); },
+    useState(initial) {
+      const i = cursor++;
+      if (!(i in states)) states[i] = initial;
+      return [states[i], (next) => {
+        states[i] = typeof next === 'function' ? next(states[i]) : next;
+        render();
+      }];
+    },
+    useEffect(setup, deps) {
+      const i = cursor++;
+      const old = effects[i];
+      if (old && deps.length === old.deps.length && deps.every((x, j) => x === old.deps[j])) return;
+      queue.push(() => {
+        if (old && typeof old.dispose === 'function') old.dispose();
+        effects[i] = { deps, dispose: setup() };
+      });
+    },
+    createElement(type, props, ...children) {
+      if (typeof type === 'function') return type({ ...props, children });
+      const element = document.createElement(type);
+      for (const [key, value] of Object.entries(props || {})) {
+        if (value === undefined || value === null) continue;
+        if (key === 'ref') value.current = element;
+        else if (key === 'className') element.className = value;
+        else if (key === 'htmlFor') element.htmlFor = value;
+        else if (key in events) element.addEventListener(events[key], value);
+        else if (key === 'checked' || key === 'disabled') element[key] = value;
+        else if (key !== 'value') element.setAttribute(key, value);
+      }
+      for (const child of children.flat(Infinity)) {
+        if (child !== null && child !== undefined && child !== false) element.append(child);
+      }
+      if (props && props.value !== undefined && (type === 'select' || type === 'input')) element.value = props.value;
+      if (props && props.value !== undefined && type === 'option') element.value = props.value;
+      return element;
+    },
+  };
+  function render() {
+    cursor = 0;
+    queue = [];
+    document.querySelector('#seat').replaceChildren(component());
+    const work = queue;
+    queue = [];
+    work.forEach((run) => run());
+  }
+  window.__ModuleLoader__ = { load(plugin) { client = plugin.factory(() => React); } };
+</script>
+<script src="../client.js"></script>
+<body>
+<main aria-label="DSH interaction fixture">
+  <section class="dock">
+    <p class="prompt">问点什么，或者 / 调命令</p>
+    <div class="toolbar"><div id="seat"></div><span class="model">DeepSeek</span><span class="send" aria-hidden="true">↑</span></div>
+  </section>
+</main>
+<script>
+  const params = new URLSearchParams(location.search);
+  const peak = params.get('state') === 'peak';
+  const unknown = params.get('state') === 'unknown';
+  const uncoveredWeekend = params.get('state') === 'weekend';
+  const english = params.get('lang') === 'en';
+  const near = params.has('near');
+  clock.now = Date.parse(unknown ? '2028-01-03T03:00:00Z' : uncoveredWeekend ? '2028-01-01T11:20:00Z'
+    : peak ? (near ? '2027-01-04T03:59:55Z' : '2027-01-04T02:23:00Z')
+    : (near ? '2027-01-04T00:59:55Z' : '2027-01-04T00:42:00Z'));
+  if (params.get('theme') === 'dark') document.body.setAttribute('data-ds-dark-theme', '');
+  if (english) {
+    document.documentElement.lang = 'en';
+    document.querySelector('.prompt').textContent = 'Ask anything, or type / for commands';
+  }
+  // A file URL normally denies permissions. Show the fresh-install state and
+  // never prompt or notify the viewer from this fixture.
+  window.Notification = class FixtureNotification {
+    static permission = 'default';
+    static async requestPermission() { return 'default'; }
+  };
+  client.apply({
+    slots: { inject(_slot, inject) { inject(); }, register(_meta, fn) { component = fn; } },
+    effect(start) { start(); },
+    get(name) {
+      if (name === 'locale') return { getLocale: () => ({ active: english ? 'en' : 'zh-CN' }) };
+      // Keep the fixture deterministic. Real timers are exercised by npm test.
+      if (name === 'timer') return { interval: () => () => {}, timeout: () => () => {} };
+      return undefined;
+    },
+  });
+  render();
+  if (!params.has('closed')) document.querySelector('.peak-badge-chip').click();
+  document.documentElement.dataset.ready = 'true';
+</script>
+</body>
+</html>
